@@ -4,6 +4,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 @Entity
@@ -15,16 +17,18 @@ public class Medico {
     private Long id;
 
     private String nome;
-    private int idade;
-    private String especialidade;
+
+    @OneToOne
+    @JoinColumn(name = "agenda_id")
+    private Agenda agenda;
 
     public Medico() {
     }
 
-    public Medico(String nome, int idade, String especialidade) {
+    public Medico(Long id, String nome, Agenda agenda) {
+        this.id = id;
         this.nome = nome;
-        this.idade = idade;
-        this.especialidade = especialidade;
+        this.agenda = agenda;
     }
 
     public Long getId() {
@@ -43,20 +47,14 @@ public class Medico {
         this.nome = nome;
     }
 
-    public int getIdade() {
-        return idade;
+    public Agenda getAgenda() {
+        return agenda;
     }
 
-    public void setIdade(int idade) {
-        this.idade = idade;
+    public void setAgenda(Agenda agenda) {
+        this.agenda = agenda;
     }
 
-    public String getEspecialidade() {
-        return especialidade;
-    }
-
-    public void setEspecialidade(String especialidade) {
-        this.especialidade = especialidade;
-    }
+   
 
 }
