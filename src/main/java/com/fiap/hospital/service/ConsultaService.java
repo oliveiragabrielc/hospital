@@ -1,110 +1,129 @@
 package com.fiap.hospital.service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import com.fiap.hospital.configuration.CustomUserDetails;
 import com.fiap.hospital.controller.record.AgendarConsulta;
 import com.fiap.hospital.controller.record.CancelarConsulta;
 import com.fiap.hospital.controller.record.EditarConsulta;
-import com.fiap.hospital.model.Agenda;
+import com.fiap.hospital.model.Categoria;
 import com.fiap.hospital.model.Consulta;
-import com.fiap.hospital.model.EstadoAgendamento;
-import com.fiap.hospital.model.Medico;
-import com.fiap.hospital.repository.AgendaRepository;
+import com.fiap.hospital.model.EstadoConsulta;
+import com.fiap.hospital.model.Usuario;
 import com.fiap.hospital.repository.ConsultaRepository;
-import com.fiap.hospital.repository.MedicoRepository;
-import com.fiap.hospital.repository.PacienteRepository;
+import com.fiap.hospital.repository.UsuarioRepository;
 
 import jakarta.transaction.Transactional;
 
 @Service
 public class ConsultaService {
 
+    private UsuarioRepository usuarioRepository;
     private ConsultaRepository consultaRepository;
-    private MedicoRepository medicoRepository;
-    private PacienteRepository pacienteRepository;
-    private AgendaRepository agendaRepository;
 
-    @Autowired
-    public ConsultaService(ConsultaRepository consultaRepository, MedicoRepository medicoRepository,
-            PacienteRepository pacienteRepository, AgendaRepository agendaRepository) {
+    public ConsultaService(UsuarioRepository usuarioRepository, ConsultaRepository consultaRepository) {
+        this.usuarioRepository = usuarioRepository;
         this.consultaRepository = consultaRepository;
-        this.medicoRepository = medicoRepository;
-        this.pacienteRepository = pacienteRepository;
-        this.agendaRepository = agendaRepository;
     }
 
     @Transactional
-    public void agendar(AgendarConsulta agendamento) {
+    public Consulta agendar(AgendarConsulta agendamento) {
 
-        verificarConsulta(agendamento.medicoId(), agendamento.pacienteId(), agendamento.horarioConsulta());
+        validarAcessoMedicoOuEnfermeiro();
 
-        var medicoAtendente = medicoRepository.findById(agendamento.medicoId()).orElseThrow();
+        List<Usuario> usuarios = usuarioRepository.findAllById(agendamento.usuarioIds());
 
-        var pacienteAtendido = pacienteRepository.findById(agendamento.pacienteId()).orElseThrow();
+        if (usuarios.size() != 3) {
+            throw new IllegalArgumentException("Alguns usuários não foram encontrados");
+        }
+        Usuario medico = usuarios.stream().filter(u -> u.getCategoria() == Categoria.MEDICO).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Medico não encontrado"));
+        horarioDisponivel(medico.getId(),
+                agendamento.horarioConsulta());
 
-        Consulta consulta = consultaRepository
-                .save(new Consulta(null, medicoAtendente.getAgenda(), pacienteAtendido, agendamento.horarioConsulta(),
-                        EstadoAgendamento.AGENDADO));
+        Consulta consulta = new Consulta();
+        consulta.setUsuarios(usuarios);
+        consulta.setData(agendamento.horarioConsulta());
+        consulta.setStatus(EstadoConsulta.AGENDADA);
 
-        List<Consulta> lista = new ArrayList<>();
+        Consulta consultaSalva = consultaRepository.save(consulta);
 
-        lista.add(consulta);
-
-        medicoAtendente.getAgenda().setConsulta(lista);
-
-        agendaRepository.save(medicoAtendente.getAgenda());
-
+        return consultaSalva;
     }
 
     @Transactional
-    public void editar(EditarConsulta consultaAtualizada) {
+    public Consulta editar(EditarConsulta consultaAtualizada) {
         Consulta consulta = consultaRepository.findById(consultaAtualizada.consultaId())
                 .orElseThrow(() -> new IllegalArgumentException("Consulta não Encontrada."));
-        consulta.setDataHora(consultaAtualizada.horarioConsulta());
-        consultaRepository.save(consulta);
+        consulta.setData(consultaAtualizada.horarioConsulta());
+        return consultaRepository.save(consulta);
     }
 
     @Transactional
-    public void cancelar(CancelarConsulta consultaCancelada) {
+    public Consulta cancelar(CancelarConsulta consultaCancelada) {
         Consulta consulta = consultaRepository.findById(consultaCancelada.consultaId())
                 .orElseThrow(() -> new IllegalArgumentException("Consulta não Encontrada."));
-        if (consulta.getEstadoAgendamento().equals(EstadoAgendamento.AGENDADO)) {
-            consulta.setEstadoAgendamento(EstadoAgendamento.CANCELADO);
+        if (consulta.getStatus().equals(EstadoConsulta.AGENDADA)) {
+            consulta.setStatus(EstadoConsulta.CANCELADA);
         }
-        consultaRepository.save(consulta);
+        return consultaRepository.save(consulta);
     }
 
-    public boolean verificarConsulta(Long medicoId, Long pacienteId, LocalDateTime horarioMarcacao) {
+    public List<Consulta> listarTodas() {
+        validarAcessoMedicoOuEnfermeiro();
+        return consultaRepository.findAll();
+    }
 
-        Medico medico = medicoRepository.findById(medicoId)
-                .orElseThrow(() -> new IllegalArgumentException("Médico não encontrado."));
+    public List<Consulta> listarConsultasFuturas() {
+        validarAcessoMedicoOuEnfermeiro();
+        return consultaRepository.findConsultasFuturas(LocalDateTime.now());
+    }
 
-        Long horarioVago = 0L;
+    public List<Consulta> listarPorPaciente(Long pacienteId) {
+        CustomUserDetails userDetails = recuperarUsuarioAutenticado();
+        Categoria tipoPapel = userDetails.getUsuario().getCategoria();
 
-        if (medico.getAgenda() == null) {
-            Agenda agenda = new Agenda(null, medico, null);
-            medico.setAgenda(agenda);
-            agendaRepository.save(agenda);
-            medicoRepository.save(medico);
+        if (tipoPapel == Categoria.PACIENTE && !userDetails.getUserId().equals(pacienteId)) {
+            throw new AccessDeniedException("Você só pode visualizar suas próprias consultas");
         }
-        if (medico.getAgenda().getConsulta() != null) {
-            horarioVago = medico.getAgenda().getConsulta()
-                    .stream()
-                    .filter(cosulta -> cosulta.getDataHora().isEqual(horarioMarcacao))
-                    .filter(consulta -> consulta.getEstadoAgendamento().equals(EstadoAgendamento.AGENDADO))
-                    .count();
-        }
-        pacienteRepository.findById(pacienteId)
-                .orElseThrow(() -> new IllegalArgumentException("Paciente não encontrado."));
+
+        return consultaRepository.findByPacienteId(pacienteId);
+    }
+
+    public List<Consulta> minhasConsultas() {
+        CustomUserDetails userDetails = recuperarUsuarioAutenticado();
+        return consultaRepository.findByUsuarioId(userDetails.getUserId());
+    }
+
+    private boolean horarioDisponivel(Long medicoId, LocalDateTime horarioMarcacao) {
+
+        int horarioVago = consultaRepository.procurarHorarioAgendado(horarioMarcacao, medicoId).size();
         if (horarioVago != 0) {
             throw new IllegalArgumentException("Horário Não disponível.");
         }
         return true;
+    }
+
+    private CustomUserDetails recuperarUsuarioAutenticado() {
+        Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        if (principal instanceof CustomUserDetails) {
+            return (CustomUserDetails) principal;
+        }
+        throw new AccessDeniedException("Usuário não autenticado");
+    }
+
+    private void validarAcessoMedicoOuEnfermeiro() {
+        CustomUserDetails userDetails = recuperarUsuarioAutenticado();
+        Categoria tipoPapel = userDetails.getUsuario().getCategoria();
+
+        if (tipoPapel != Categoria.MEDICO && tipoPapel != Categoria.ENFERMEIRO) {
+            throw new AccessDeniedException("Acesso negado. Apenas médicos e enfermeiros podem realizar esta ação");
+        }
     }
 
 }

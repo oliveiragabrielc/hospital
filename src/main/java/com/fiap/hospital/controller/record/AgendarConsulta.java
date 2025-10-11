@@ -1,9 +1,9 @@
 package com.fiap.hospital.controller.record;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
-public record AgendarConsulta(Long medicoId,
-        Long pacienteId,
+public record AgendarConsulta(List<Long> usuarioIds,
         LocalDateTime horarioConsulta) {
 
 }

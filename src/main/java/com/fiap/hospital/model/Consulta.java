@@ -1,13 +1,20 @@
 package com.fiap.hospital.model;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 
 @Entity
@@ -18,31 +25,29 @@ public class Consulta {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "agenda_id")
-    private Agenda agenda;
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(name = "consulta_usuarios", joinColumns = @JoinColumn(name = "consulta_id"), inverseJoinColumns = @JoinColumn(name = "usuario_id"))
+    private List<Usuario> usuarios = new ArrayList<>();
 
-    @ManyToOne
-    @JoinColumn(name = "paciente_id")
-    private Paciente paciente;
-    private LocalDateTime dataHora;
-    private EstadoAgendamento estadoAgendamento;
+    @Column(nullable = false)
+    private LocalDateTime data;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private EstadoConsulta status = EstadoConsulta.AGENDADA;
+
+
+    
 
     public Consulta() {
     }
 
-
-
-    public Consulta(Long id, Agenda agenda, Paciente paciente, LocalDateTime dataHora,
-            EstadoAgendamento estadoAgendamento) {
+    public Consulta(Long id, List<Usuario> usuarios, LocalDateTime data, EstadoConsulta status) {
         this.id = id;
-        this.agenda = agenda;
-        this.paciente = paciente;
-        this.dataHora = dataHora;
-        this.estadoAgendamento = estadoAgendamento;
+        this.usuarios = usuarios;
+        this.data = data;
+        this.status = status;
     }
-
-
 
     public Long getId() {
         return id;
@@ -52,38 +57,28 @@ public class Consulta {
         this.id = id;
     }
 
-    public Agenda getAgenda() {
-        return agenda;
+    public List<Usuario> getUsuarios() {
+        return usuarios;
     }
 
-    public void setAgenda(Agenda agenda) {
-        this.agenda = agenda;
+    public void setUsuarios(List<Usuario> usuarios) {
+        this.usuarios = usuarios;
     }
 
-    public Paciente getPaciente() {
-        return paciente;
+    public LocalDateTime getData() {
+        return data;
     }
 
-    public void setPaciente(Paciente paciente) {
-        this.paciente = paciente;
+    public void setData(LocalDateTime data) {
+        this.data = data;
     }
 
-    public LocalDateTime getDataHora() {
-        return dataHora;
+    public EstadoConsulta getStatus() {
+        return status;
     }
 
-    public void setDataHora(LocalDateTime dataHora) {
-        this.dataHora = dataHora;
+    public void setStatus(EstadoConsulta status) {
+        this.status = status;
     }
-
-    public EstadoAgendamento getEstadoAgendamento() {
-        return estadoAgendamento;
-    }
-
-    public void setEstadoAgendamento(EstadoAgendamento estadoAgendamento) {
-        this.estadoAgendamento = estadoAgendamento;
-    }
-
-    
 
 }
